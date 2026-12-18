@@ -1,18 +1,19 @@
 // POST /api/chat: the GLCW shopping assistant (retrieval-augmented generation).
 // 1. Retrieve: pick the products and store facts relevant to the question.
-// 2. Augment: hand only those to Claude as context.
-// 3. Generate: Claude answers from that context and names the products it recommends.
+// 2. Augment: hand only those to Gemini as context.
+// 3. Generate: Gemini answers from that context and names the products it recommends.
 
-const Anthropic = require("@anthropic-ai/sdk");
+const { GoogleGenAI, ApiError, ThinkingLevel } = require("@google/genai");
 const { getCatalog } = require("./_lib/catalog");
 const { retrieve } = require("./_lib/retrieve");
 
-const MODEL = "claude-opus-5-5";
+// A fast, low-cost model suits short shopping chats. Override with GEMINI_MODEL in Vercel.
+const MODEL = process.env.GEMINI_MODEL || "gemini-3.8-flash";
 const MAX_TURNS = 10; // conversation history kept per request
 const MAX_CHARS = 800; // per shopper message
 const RATE_LIMIT = { windowMs: 10 * 60 * 1000, max: 20 }; // per IP, per warm instance
 
-const client = new Anthropic(); // reads ANTHROPIC_API_KEY from the environment
+const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
 
 const SYSTEM_PROMPT = `You are the shopping assistant on glcw.in, the website of Gupta Laser Cutting Works (GLCW), a small Indian business that makes laser-cut products such as custom mousepads, LED décor and home accessories. Most visitors arrive from GLCW's Instagram Reels on their phones.
 
@@ -37,7 +38,6 @@ const OUTPUT_SCHEMA = {
     },
   },
   required: ["reply", "product_ids"],
-  additionalProperties: false,
 };
 
 const hits = new Map();
@@ -126,41 +126,47 @@ module.exports = async function handler(req, res) {
 
     // ── 2. Augment: attach the retrieved context to the latest message ──
     const latest = history[history.length - 1];
-    const messages = [
-      ...history.slice(0, -1),
+    const contents = [
+      ...history.slice(0, -1).map((m) => ({
+        role: m.role === "assistant" ? "model" : "user",
+        parts: [{ text: m.content }],
+      })),
       {
         role: "user",
-        content: `${formatContext(context)}\n\nShopper's message:\n${latest.content}`,
+        parts: [{ text: `${formatContext(context)}\n\nShopper's message:\n${latest.content}` }],
       },
     ];
 
     // ── 3. Generate ──
-    const response = await client.beta.messages.create({
+    const response = await ai.models.generateContent({
       model: MODEL,
-      max_tokens: 4000,
-      betas: ["server-side-fallback-2026-07-01"],
-      fallbacks: "default",
-      output_config: {
-        effort: "low",
-        format: { type: "json_schema", schema: OUTPUT_SCHEMA },
+      contents,
+      config: {
+        systemInstruction: SYSTEM_PROMPT,
+        maxOutputTokens: 4096,
+        thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+        responseMimeType: "application/json",
+        responseJsonSchema: OUTPUT_SCHEMA,
       },
-      system: [{ type: "text", text: SYSTEM_PROMPT, cache_control: { type: "ephemeral" } }],
-      messages,
     });
 
-    if (response.stop_reason === "refusal") {
+    const candidate = response.candidates && response.candidates[0];
+    const finish = candidate && candidate.finishReason;
+    const blocked =
+      (response.promptFeedback && response.promptFeedback.blockReason) ||
+      ["SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST", "SPII", "RECITATION"].includes(finish);
+    if (blocked) {
       return res.status(200).json({
         reply: "Sorry, I can't help with that. I'm happy to help you find a GLCW product though!",
         products: [],
       });
     }
 
-    const textBlock = response.content.find((b) => b.type === "text");
     let parsed;
     try {
-      parsed = JSON.parse(textBlock ? textBlock.text : "");
+      parsed = JSON.parse(response.text || "");
     } catch {
-      throw new Error(`Unparseable model output (stop_reason: ${response.stop_reason})`);
+      throw new Error(`Unparseable model output (finishReason: ${finish})`);
     }
 
     // Only show cards for products that were actually retrieved.
@@ -173,14 +179,14 @@ module.exports = async function handler(req, res) {
 
     return res.status(200).json({ reply: String(parsed.reply || "").trim(), products });
   } catch (err) {
-    if (err instanceof Anthropic.RateLimitError) {
-      console.error("Claude rate limit:", err.message);
+    if (err instanceof ApiError && err.status === 429) {
+      console.error("Gemini rate limit / quota:", err.message);
       return res.status(503).json({ error: "The assistant is busy right now. Please try again shortly." });
     }
-    if (err instanceof Anthropic.AuthenticationError) {
-      console.error("Claude authentication failed: check ANTHROPIC_API_KEY");
-    } else if (err instanceof Anthropic.APIError) {
-      console.error(`Claude API error ${err.status}:`, err.message);
+    if (err instanceof ApiError && (err.status === 400 || err.status === 401 || err.status === 403)) {
+      console.error(`Gemini rejected the request (${err.status}): check GEMINI_API_KEY and GEMINI_MODEL.`, err.message);
+    } else if (err instanceof ApiError) {
+      console.error(`Gemini API error ${err.status}:`, err.message);
     } else {
       console.error("Chat error:", err);
     }

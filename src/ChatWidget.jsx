@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 
 // Floating shopping assistant. Talks to /api/chat (see api/chat.js), which
-// retrieves matching products from the catalog and asks Claude to answer.
+// retrieves matching products from the catalog and asks Gemini to answer.
 
 const STORAGE_KEY = "glcw_chat_v1";
 const GREETING = {

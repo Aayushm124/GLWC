@@ -120,14 +120,15 @@ npm run build
 A chat button on the storefront, product and contact pages lets shoppers ask things like *"gift for my brother under ₹1000"*. It works as retrieval-augmented generation:
 
 1. **Retrieve**: `api/_lib/retrieve.js` ranks the live Firestore catalog (BM25 keyword search with shopping synonyms and budget filters like "under 800") and picks the best matches, plus store facts from `api/_lib/knowledge.js`.
-2. **Augment**: only those products and facts are sent to Claude as context.
-3. **Generate**: `api/chat.js` (a Vercel serverless function) asks Claude to answer from that context only and to name the products it recommends. They show as tappable cards in `src/ChatWidget.jsx`.
+2. **Augment**: only those products and facts are sent to Gemini as context.
+3. **Generate**: `api/chat.js` (a Vercel serverless function) asks Gemini to answer from that context only and to name the products it recommends. They show as tappable cards in `src/ChatWidget.jsx`.
 
 **Setup (Vercel → Project → Settings → Environment Variables):**
 
 | Variable | Value |
 |---|---|
-| `ANTHROPIC_API_KEY` | An API key from the [Claude Console](https://platform.claude.com/) (server-side only, never prefixed with `REACT_APP_`) |
+| `GEMINI_API_KEY` | An API key from [Google AI Studio](https://aistudio.google.com/apikey) (server-side only, never prefixed with `REACT_APP_`) |
+| `GEMINI_MODEL` | Optional. Defaults to `gemini-3.8-flash` |
 
 The function reuses the existing `REACT_APP_FIREBASE_PROJECT_ID` / `REACT_APP_FIREBASE_API_KEY` to read products. To teach the assistant your FAQ (delivery, custom orders, bulk pricing), add entries to `api/_lib/knowledge.js`. It treats every entry there as true.
 
