@@ -155,8 +155,9 @@ module.exports = async function handler(req, res) {
       config: {
         systemInstruction: SYSTEM_PROMPT,
         maxOutputTokens: 1024,
-        // Short shopping replies need little reasoning; minimal thinking answers fastest.
-        thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL },
+        // Short shopping replies need little reasoning. LOW is the lowest level
+        // gemini-3.8-flash accepts (MINIMAL returns a 400).
+        thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
         abortSignal: AbortSignal.timeout(GEMINI_TIMEOUT_MS),
         responseMimeType: "application/json",
         responseJsonSchema: OUTPUT_SCHEMA,
