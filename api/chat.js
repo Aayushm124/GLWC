@@ -12,6 +12,7 @@ const MODEL = process.env.GEMINI_MODEL || "gemini-3.8-flash";
 const MAX_TURNS = 10; // conversation history kept per request
 const MAX_CHARS = 800; // per shopper message
 const RATE_LIMIT = { windowMs: 10 * 60 * 1000, max: 20 }; // per IP, per warm instance
+const GEMINI_TIMEOUT_MS = 20000; // give up and tell the shopper rather than hang
 
 // Created on first use, so a missing key is reported clearly instead of the SDK
 // falling back to Google Cloud credentials.
@@ -125,8 +126,10 @@ module.exports = async function handler(req, res) {
   if (!history) return res.status(400).json({ error: "Send messages ending with a user message." });
 
   try {
+    const t0 = Date.now();
     // ── 1. Retrieve ──
     const catalog = await getCatalog();
+    const tCatalog = Date.now() - t0;
     const userTurns = history.filter((m) => m.role === "user");
     // Include the previous question so follow-ups like "any cheaper?" keep their topic.
     const query = userTurns.slice(-2).map((m) => m.content).join(" ");
@@ -151,12 +154,18 @@ module.exports = async function handler(req, res) {
       contents,
       config: {
         systemInstruction: SYSTEM_PROMPT,
-        maxOutputTokens: 4096,
-        thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+        maxOutputTokens: 1024,
+        // Short shopping replies need little reasoning; minimal thinking answers fastest.
+        thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL },
+        abortSignal: AbortSignal.timeout(GEMINI_TIMEOUT_MS),
         responseMimeType: "application/json",
         responseJsonSchema: OUTPUT_SCHEMA,
       },
     });
+
+    console.log(
+      `chat timing: catalog ${tCatalog}ms (${catalog.length} products), gemini ${Date.now() - t0 - tCatalog}ms, model ${MODEL}`,
+    );
 
     const candidate = response.candidates && response.candidates[0];
     const finish = candidate && candidate.finishReason;
@@ -187,6 +196,10 @@ module.exports = async function handler(req, res) {
 
     return res.status(200).json({ reply: String(parsed.reply || "").trim(), products });
   } catch (err) {
+    if (err && (err.name === "TimeoutError" || err.name === "AbortError")) {
+      console.error("Chat timed out:", err.message);
+      return res.status(504).json({ error: "The assistant took too long to answer. Please try again." });
+    }
     if (err instanceof ApiError && err.status === 429) {
       console.error("Gemini rate limit / quota:", err.message);
       return res.status(503).json({ error: "The assistant is busy right now. Please try again shortly." });

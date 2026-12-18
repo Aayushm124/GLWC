@@ -38,7 +38,7 @@ async function fetchProducts() {
     const params = new URLSearchParams({ pageSize: "300" });
     if (apiKey) params.set("key", apiKey);
     if (pageToken) params.set("pageToken", pageToken);
-    const res = await fetch(`${base}?${params}`);
+    const res = await fetch(`${base}?${params}`, { signal: AbortSignal.timeout(8000) });
     if (!res.ok) throw new Error(`Firestore returned ${res.status}`);
     const data = await res.json();
     for (const doc of data.documents || []) {

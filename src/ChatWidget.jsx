@@ -156,6 +156,7 @@ export default function ChatWidget() {
     try {
       const res = await fetch("/api/chat", {
         method: "POST",
+        signal: AbortSignal.timeout ? AbortSignal.timeout(30000) : undefined,
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           // The greeting is UI only; the API wants the conversation to start with the shopper.
@@ -171,7 +172,11 @@ export default function ChatWidget() {
         { role: "assistant", content: data.reply, products: data.products || [] },
       ]);
     } catch (err) {
-      setError(err.message || "Couldn't reach the assistant. Please try again.");
+      setError(
+        err && (err.name === "TimeoutError" || err.name === "AbortError")
+          ? "The assistant took too long to answer. Please try again."
+          : err.message || "Couldn't reach the assistant. Please try again.",
+      );
     } finally {
       setLoading(false);
     }
