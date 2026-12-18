@@ -10,6 +10,7 @@ import ProductDetail from "./ProductDetail";
 import ContactPage from "./ContactPage";
 import TopBar from "./TopBar";
 import SEO from "./SEO";
+import ChatWidget from "./ChatWidget";
 import { ProductProvider, ADMIN_SECRET_PATH } from "./ProductContext";
 
 function AmbientOrbs() {
@@ -195,6 +196,7 @@ export default function App() {
         {isProduct && <ProductDetail />}
         {isContact && <ContactPage />}
         {!isHome && !isAdmin && !isProduct && !isContact && <NotFound />}
+        {(isHome || isProduct || isContact) && <ChatWidget />}
       </ProductProvider>
       <Analytics />
     </HelmetProvider>
