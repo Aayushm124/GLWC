@@ -13,7 +13,10 @@ const MAX_TURNS = 10; // conversation history kept per request
 const MAX_CHARS = 800; // per shopper message
 const RATE_LIMIT = { windowMs: 10 * 60 * 1000, max: 20 }; // per IP, per warm instance
 
-const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
+// Created on first use, so a missing key is reported clearly instead of the SDK
+// falling back to Google Cloud credentials.
+let ai;
+const getClient = () => (ai ||= new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY }));
 
 const SYSTEM_PROMPT = `You are the shopping assistant on glcw.in, the website of Gupta Laser Cutting Works (GLCW), a small Indian business that makes laser-cut products such as custom mousepads, LED décor and home accessories. Most visitors arrive from GLCW's Instagram Reels on their phones.
 
@@ -104,6 +107,11 @@ module.exports = async function handler(req, res) {
     return res.status(405).json({ error: "Method not allowed" });
   }
 
+  if (!process.env.GEMINI_API_KEY) {
+    console.error("GEMINI_API_KEY is not set for this environment (check Production/Preview in Vercel, then redeploy).");
+    return res.status(503).json({ error: "The assistant isn't set up yet. Please try again later." });
+  }
+
   const ip = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim() || "unknown";
   if (rateLimited(ip)) {
     return res.status(429).json({ error: "Too many messages. Please try again in a few minutes." });
@@ -138,7 +146,7 @@ module.exports = async function handler(req, res) {
     ];
 
     // ── 3. Generate ──
-    const response = await ai.models.generateContent({
+    const response = await getClient().models.generateContent({
       model: MODEL,
       contents,
       config: {
