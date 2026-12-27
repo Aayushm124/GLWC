@@ -2,6 +2,7 @@ import React, { useState, useRef } from "react";
 import { uploadToCloudinary } from "./cloudinary";
 import { Icons, ProductImagePlaceholder } from "./Icons";
 import { useProducts } from "./ProductContext";
+import { loginOwner, logoutOwner, useOwner } from "./useOwnerAuth";
 
 const CATEGORIES = ["mousepads", "home", "led"];
 const BADGES = ["NEW", "HOT", "SALE"];
@@ -801,62 +802,38 @@ function CarouselForm({ initial, onSave, onCancel }) {
   );
 }
 
-function AdminLogin({ onLogin }) {
+function AdminLogin() {
+  const [email, setEmail] = useState("");
   const [pw, setPw] = useState("");
   const [error, setError] = useState("");
-  const [locked, setLocked] = useState(false);
-  const [lockRemaining, setLockRemaining] = useState(0);
-  const [attemptsLeft, setAttemptsLeft] = useState(5);
-  const { login, getLoginStatus } = useProducts();
+  const [busy, setBusy] = useState(false);
 
-  React.useEffect(() => {
-    const status = getLoginStatus();
-    if (status.isLocked) {
-      setLocked(true);
-      setLockRemaining(status.remainingMs);
-    } else {
-      setAttemptsLeft(5 - status.attempts);
+  // When the login works, useOwner() in AdminPanel switches to the panel.
+  const handleLogin = async (e) => {
+    e.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    const problem = await loginOwner(email, pw);
+    if (problem) {
+      setError(problem);
+      setPw("");
+      setBusy(false);
     }
-  }, []);
-
-  React.useEffect(() => {
-    if (!locked || lockRemaining <= 0) return;
-    const interval = setInterval(() => {
-      setLockRemaining((prev) => {
-        if (prev <= 1000) {
-          setLocked(false);
-          clearInterval(interval);
-          return 0;
-        }
-        return prev - 1000;
-      });
-    }, 1000);
-    return () => clearInterval(interval);
-  }, [locked]);
-
-  const formatTime = (ms) => {
-    const m = Math.floor(ms / 60000);
-    const s = Math.floor((ms % 60000) / 1000);
-    return `${m}:${s.toString().padStart(2, "0")}`;
   };
 
-  const handleLogin = async () => {
-    if (locked) return;
-    const result = await login(pw);
-    if (result.success) {
-      onLogin();
-    } else if (result.locked) {
-      setLocked(true);
-      setLockRemaining(result.remainingMs);
-      setError("");
-    } else {
-      setAttemptsLeft(result.remaining);
-      setError(
-        `Wrong password — ${result.remaining} attempt${result.remaining === 1 ? "" : "s"} left`,
-      );
-      setPw("");
-      setTimeout(() => setError(""), 3000);
-    }
+  const inputStyle = {
+    width: "100%",
+    padding: "0.7rem 1rem",
+    borderRadius: 10,
+    border: `1px solid ${error ? "#ef4444" : "rgba(255,255,255,0.1)"}`,
+    background: "rgba(255,255,255,0.04)",
+    color: "#f2ede4",
+    fontSize: "0.9rem",
+    fontFamily: "inherit",
+    outline: "none",
+    marginBottom: "0.75rem",
+    textAlign: "center",
   };
 
   return (
@@ -874,7 +851,7 @@ function AdminLogin({ onLogin }) {
           width: 380,
           padding: "2.5rem",
           background: "rgba(16,14,24,0.98)",
-          border: `1px solid ${locked ? "rgba(239,68,68,0.3)" : "rgba(218,165,50,0.2)"}`,
+          border: "1px solid rgba(218,165,50,0.2)",
           borderRadius: 20,
           textAlign: "center",
           boxShadow: "0 40px 80px rgba(0,0,0,0.5)",
@@ -911,129 +888,72 @@ function AdminLogin({ onLogin }) {
             marginBottom: "1.5rem",
           }}
         >
-          <Icons.Lock
-            size={48}
-            color={locked ? "rgba(239,68,68,0.6)" : "rgba(218,165,50,0.6)"}
-          />
+          <Icons.Lock size={48} color="rgba(218,165,50,0.6)" />
         </div>
-        {locked ? (
-          <div>
+        <form onSubmit={handleLogin}>
+          <input
+            type="email"
+            placeholder="Email"
+            aria-label="Email"
+            autoComplete="username"
+            required
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            style={inputStyle}
+          />
+          <input
+            type="password"
+            placeholder="Password"
+            aria-label="Password"
+            autoComplete="current-password"
+            required
+            value={pw}
+            onChange={(e) => setPw(e.target.value)}
+            style={inputStyle}
+          />
+          {error && (
             <div
+              role="alert"
               style={{
-                background: "rgba(239,68,68,0.1)",
-                border: "1px solid rgba(239,68,68,0.3)",
-                borderRadius: 12,
-                padding: "1.25rem",
-                marginBottom: "1rem",
-              }}
-            >
-              <div
-                style={{
-                  color: "#ef4444",
-                  fontWeight: 700,
-                  fontSize: "0.9rem",
-                  marginBottom: 6,
-                }}
-              >
-                Account Locked
-              </div>
-              <div
-                style={{
-                  color: "#888",
-                  fontSize: "0.78rem",
-                  marginBottom: "0.75rem",
-                }}
-              >
-                Too many failed attempts. Try again in:
-              </div>
-              <div
-                style={{
-                  fontFamily: "Syne",
-                  fontWeight: 700,
-                  fontSize: "2rem",
-                  color: "#ef4444",
-                }}
-              >
-                {formatTime(lockRemaining)}
-              </div>
-            </div>
-          </div>
-        ) : (
-          <div>
-            <input
-              type="password"
-              placeholder="Enter admin password"
-              value={pw}
-              onChange={(e) => setPw(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && handleLogin()}
-              style={{
-                width: "100%",
-                padding: "0.7rem 1rem",
-                borderRadius: 10,
-                border: `1px solid ${error ? "#ef4444" : "rgba(255,255,255,0.1)"}`,
-                background: "rgba(255,255,255,0.04)",
-                color: "#f2ede4",
-                fontSize: "0.9rem",
-                fontFamily: "inherit",
-                outline: "none",
-                marginBottom: "0.75rem",
-                textAlign: "center",
-                letterSpacing: "0.2em",
-              }}
-            />
-            {error && (
-              <div
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  gap: 6,
-                  color: "#ef4444",
-                  fontSize: "0.78rem",
-                  marginBottom: "0.75rem",
-                  background: "rgba(239,68,68,0.08)",
-                  border: "1px solid rgba(239,68,68,0.2)",
-                  borderRadius: 8,
-                  padding: "0.5rem",
-                }}
-              >
-                <Icons.X size={13} color="#ef4444" /> {error}
-              </div>
-            )}
-            {attemptsLeft < 5 && !error && (
-              <div
-                style={{
-                  fontSize: "0.72rem",
-                  color: "#666",
-                  marginBottom: "0.75rem",
-                }}
-              >
-                {attemptsLeft} attempt{attemptsLeft === 1 ? "" : "s"} remaining
-                before lockout
-              </div>
-            )}
-            <button
-              onClick={handleLogin}
-              style={{
-                width: "100%",
-                padding: "0.75rem",
-                background: "linear-gradient(135deg, #daa532, #f0c060)",
-                border: "none",
-                borderRadius: 10,
-                color: "#000",
-                fontWeight: 700,
-                fontSize: "0.9rem",
-                cursor: "pointer",
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "center",
-                gap: 8,
+                gap: 6,
+                color: "#ef4444",
+                fontSize: "0.78rem",
+                marginBottom: "0.75rem",
+                background: "rgba(239,68,68,0.08)",
+                border: "1px solid rgba(239,68,68,0.2)",
+                borderRadius: 8,
+                padding: "0.5rem",
               }}
             >
-              <Icons.Lock size={16} color="#000" /> Login
-            </button>
-          </div>
-        )}
+              <Icons.X size={13} color="#ef4444" /> {error}
+            </div>
+          )}
+          <button
+            type="submit"
+            disabled={busy}
+            style={{
+              width: "100%",
+              padding: "0.75rem",
+              background: "linear-gradient(135deg, #daa532, #f0c060)",
+              border: "none",
+              borderRadius: 10,
+              color: "#000",
+              fontWeight: 700,
+              fontSize: "0.9rem",
+              cursor: busy ? "default" : "pointer",
+              opacity: busy ? 0.6 : 1,
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              gap: 8,
+            }}
+          >
+            <Icons.Lock size={16} color="#000" /> {busy ? "Logging in…" : "Login"}
+          </button>
+        </form>
       </div>
     </div>
   );
@@ -1053,20 +973,33 @@ function CarouselManager() {
     setSuccessMsg(msg);
     setTimeout(() => setSuccessMsg(""), 3000);
   };
-  const handleAdd = (form) => {
-    addCarouselItem(activeTab, form);
-    setShowForm(false);
-    showSuccess("✓ Added to carousel!");
+  const handleAdd = async (form) => {
+    try {
+      await addCarouselItem(activeTab, form);
+      setShowForm(false);
+      showSuccess("✓ Added to carousel!");
+    } catch (e) {
+      alert("Failed to add to carousel: " + e.message);
+    }
   };
-  const handleUpdate = (form) => {
-    updateCarouselItem(activeTab, editingItem.id, form);
-    setEditingItem(null);
-    showSuccess("✓ Updated!");
+  const handleUpdate = async (form) => {
+    try {
+      await updateCarouselItem(activeTab, editingItem.id, form);
+      setEditingItem(null);
+      showSuccess("✓ Updated!");
+    } catch (e) {
+      alert("Failed to update carousel: " + e.message);
+    }
   };
-  const handleDelete = (id) => {
-    deleteCarouselItem(activeTab, id);
-    setDeleteConfirm(null);
-    showSuccess("Removed from carousel.");
+  const handleDelete = async (id) => {
+    try {
+      await deleteCarouselItem(activeTab, id);
+      showSuccess("Removed from carousel.");
+    } catch (e) {
+      alert("Failed to remove: " + e.message);
+    } finally {
+      setDeleteConfirm(null);
+    }
   };
 
   const items = carousel[activeTab] || [];
@@ -1727,15 +1660,17 @@ function ProductsManager() {
 }
 
 export default function AdminPanel() {
-  const { products, carousel, isAdmin, logout } = useProducts();
-  const [loggedIn, setLoggedIn] = useState(isAdmin);
+  const { products, carousel } = useProducts();
+  const owner = useOwner();
   const [mainTab, setMainTab] = useState("products");
   const totalCarousel = Object.values(carousel).reduce(
     (sum, arr) => sum + arr.length,
     0,
   );
 
-  if (!loggedIn) return <AdminLogin onLogin={() => setLoggedIn(true)} />;
+  if (owner === undefined)
+    return <div style={{ minHeight: "100vh", background: "#04040a" }} />;
+  if (!owner) return <AdminLogin />;
 
   return (
     <div
@@ -1802,10 +1737,7 @@ export default function AdminPanel() {
             ← View Site
           </a>
           <button
-            onClick={() => {
-              logout();
-              setLoggedIn(false);
-            }}
+            onClick={logoutOwner}
             style={{
               fontSize: "0.8rem",
               color: "#666",
