@@ -1,0 +1,24 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Replace PASTE_OWNER_UID_HERE with the owner's "User UID" from
+    // Firebase > Authentication > Users. A UID is not a password.
+    function isOwner() {
+      return request.auth != null && request.auth.uid == 'PASTE_OWNER_UID_HERE';
+    }
+
+    match /products/{productId} {
+      allow read: if true;
+      allow write: if isOwner();
+    }
+
+    match /carousel/{docId} {
+      allow read: if true;
+      allow write: if isOwner();
+    }
+
+    // Anything not listed above is closed to everyone.
+  }
+}
