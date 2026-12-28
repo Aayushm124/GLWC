@@ -1,22 +1,24 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useMemo, useRef } from "react";
 import ProductCard from "./ProductCard";
 import { useProducts } from "./ProductContext";
 import { Icons } from "./Icons";
 import useIsMobile from "./useIsMobile";
+import shuffleForVisit from "./shuffle";
 
 const FILTERS = [
+  { label: "All", key: "all", Icon: Icons.Grid },
   { label: "Mouse Pads", key: "mousepads", Icon: Icons.Grid },
   { label: "LED Products", key: "led", Icon: Icons.Bulb },
   { label: "Home Decor", key: "home", Icon: Icons.Home },
-  { label: "All", key: "all", Icon: Icons.Grid },
 ];
 
 export default function ProductGrid({ sectionRef }) {
-  const [active, setActive] = useState("mousepads");
+  const [active, setActive] = useState("all");
   const { products } = useProducts();
   const isMobile = useIsMobile();
+  const shuffled = useMemo(() => shuffleForVisit(products), [products]);
   const filtered =
-    active === "all" ? products : products.filter((p) => p.cat === active);
+    active === "all" ? shuffled : products.filter((p) => p.cat === active);
   const touchStartX = useRef(null);
 
   useEffect(() => {
