@@ -4,6 +4,7 @@ import {
   deleteDoc, doc, setDoc, getDoc
 } from 'firebase/firestore';
 import { db } from './firebase';
+import { readCatalog, saveCatalog } from './catalogCache';
 
 const ProductContext = createContext();
 
@@ -14,8 +15,10 @@ const ADMIN_SECRET_PATH = process.env.REACT_APP_ADMIN_PATH;
 export { ADMIN_SECRET_PATH };
 
 export function ProductProvider({ children }) {
-  const [products, setProducts] = useState([]);
-  const [carousel, setCarousel] = useState({ new: [], bestseller: [], handpicked: [] });
+  // The admin page skips the saved copy, so edits always start from live data.
+  const [saved] = useState(() => window.location.pathname === ADMIN_SECRET_PATH ? {} : readCatalog());
+  const [products, setProducts] = useState(saved.products || []);
+  const [carousel, setCarousel] = useState(saved.carousel || { new: [], bestseller: [], handpicked: [] });
   const [loading, setLoading] = useState(true);
 
   // ── Listen to Firestore products in real time ──
@@ -27,6 +30,7 @@ export function ProductProvider({ children }) {
       // ✅ Removed fromCache check — always render whatever Firestore gives us
       const data = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
       setProducts(data);
+      if (!snapshot.metadata.fromCache) saveCatalog({ products: data });
       setLoading(false);
     },
     error => {
@@ -41,7 +45,9 @@ export function ProductProvider({ children }) {
   // ── Listen to Firestore carousel in real time ──
   useEffect(() => {
     const unsub = onSnapshot(doc(db, 'carousel', 'data'), snap => {
-      if (snap.exists()) setCarousel(snap.data());
+      if (!snap.exists()) return;
+      setCarousel(snap.data());
+      if (!snap.metadata.fromCache) saveCatalog({ carousel: snap.data() });
     });
     return () => unsub();
   }, []);
