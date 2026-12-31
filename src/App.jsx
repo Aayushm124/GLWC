@@ -1,16 +1,18 @@
-import React, { useRef } from "react";
+import React, { lazy, Suspense } from "react";
 import { Analytics } from "@vercel/analytics/react";
 import { HelmetProvider } from "react-helmet-async";
 import Header from "./Header";
 import ProductGrid from "./ProductGrid";
 import CarouselSection from "./Carousel";
 import Footer from "./Footer";
-import AdminPanel from "./AdminPanel";
 import ProductDetail from "./ProductDetail";
 import ContactPage from "./ContactPage";
 import TopBar from "./TopBar";
 import SEO from "./SEO";
 import { ProductProvider, ADMIN_SECRET_PATH } from "./ProductContext";
+
+// Loaded only on the admin address, so shoppers do not download the login code.
+const AdminPanel = lazy(() => import("./AdminPanel"));
 
 function AmbientOrbs() {
   return (
@@ -191,7 +193,11 @@ export default function App() {
     <HelmetProvider>
       <ProductProvider>
         {isHome && <StoreFront />}
-        {isAdmin && <AdminPanel />}
+        {isAdmin && (
+          <Suspense fallback={null}>
+            <AdminPanel />
+          </Suspense>
+        )}
         {isProduct && <ProductDetail />}
         {isContact && <ContactPage />}
         {!isHome && !isAdmin && !isProduct && !isContact && <NotFound />}
