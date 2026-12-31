@@ -4,28 +4,22 @@ import {
   deleteDoc, doc, setDoc, getDoc
 } from 'firebase/firestore';
 import { db } from './firebase';
+import { readCatalog, saveCatalog } from './catalogCache';
 
 const ProductContext = createContext();
 
-// ─── SECURITY CONFIG ─────────────────────────────────────────
+// Address of the admin page. This is not a lock: the lock is the Firebase login
+// (useOwnerAuth.js) together with firestore.rules.
 const ADMIN_SECRET_PATH = process.env.REACT_APP_ADMIN_PATH;
-const ADMIN_HASH        = process.env.REACT_APP_ADMIN_HASH;
-const MAX_ATTEMPTS      = 8;
-const LOCKOUT_MINUTES   = 15;
-// ─────────────────────────────────────────────────────────────
-
-const hashPassword = async (password) => {
-  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(password));
-  return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
-};
 
 export { ADMIN_SECRET_PATH };
 
 export function ProductProvider({ children }) {
-  const [products, setProducts] = useState([]);
-  const [carousel, setCarousel] = useState({ new: [], bestseller: [], handpicked: [] });
+  // The admin page skips the saved copy, so edits always start from live data.
+  const [saved] = useState(() => window.location.pathname === ADMIN_SECRET_PATH ? {} : readCatalog());
+  const [products, setProducts] = useState(saved.products || []);
+  const [carousel, setCarousel] = useState(saved.carousel || { new: [], bestseller: [], handpicked: [] });
   const [loading, setLoading] = useState(true);
-  const [isAdmin, setIsAdmin] = useState(() => sessionStorage.getItem('sd_admin') === 'true');
 
   // ── Listen to Firestore products in real time ──
  useEffect(() => {
@@ -36,6 +30,7 @@ export function ProductProvider({ children }) {
       // ✅ Removed fromCache check — always render whatever Firestore gives us
       const data = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
       setProducts(data);
+      if (!snapshot.metadata.fromCache) saveCatalog({ products: data });
       setLoading(false);
     },
     error => {
@@ -50,7 +45,9 @@ export function ProductProvider({ children }) {
   // ── Listen to Firestore carousel in real time ──
   useEffect(() => {
     const unsub = onSnapshot(doc(db, 'carousel', 'data'), snap => {
-      if (snap.exists()) setCarousel(snap.data());
+      if (!snap.exists()) return;
+      setCarousel(snap.data());
+      if (!snap.metadata.fromCache) saveCatalog({ carousel: snap.data() });
     });
     return () => unsub();
   }, []);
@@ -58,19 +55,14 @@ export function ProductProvider({ children }) {
   // ── Products CRUD ──
 const addProduct = async (product) => {
   const { id, ...productWithoutId } = product;
-  try {
-    const docRef = await addDoc(collection(db, 'products'), {
-      ...productWithoutId,
-      price: Number(product.price),
-      old: Number(product.old),
-      badges: product.badges || [],
-      colors: product.colors || ['#daa532'],
-      createdAt: Date.now(),
-    });
-  } catch (err) {
-    console.error('Error adding product:', err);
-    alert('Failed to add product: ' + err.message);
-  }
+  await addDoc(collection(db, 'products'), {
+    ...productWithoutId,
+    price: Number(product.price),
+    old: Number(product.old),
+    badges: product.badges || [],
+    colors: product.colors || ['#daa532'],
+    createdAt: Date.now(),
+  });
 };
 
   const updateProduct = async (id, updated) => {
@@ -105,56 +97,11 @@ const addProduct = async (product) => {
     await setDoc(doc(db, 'carousel', 'data'), { ...carousel, [tab]: updatedList });
   };
 
-  // ── Auth with brute-force protection ──
-  const getLockout = () => {
-    try { return JSON.parse(localStorage.getItem('sd_lockout') || '{}'); }
-    catch { return {}; }
-  };
-  const saveLockout = (data) => localStorage.setItem('sd_lockout', JSON.stringify(data));
-
-  const getLoginStatus = () => {
-    const lockout = getLockout();
-    const now = Date.now();
-    const isLocked = now < (lockout.lockedUntil || 0);
-    return { isLocked, attempts: lockout.attempts || 0, remainingMs: (lockout.lockedUntil || 0) - now };
-  };
-
-  const login = async (password) => {
-    const lockout = getLockout();
-    const now = Date.now();
-    if (lockout.lockedUntil && now < lockout.lockedUntil) {
-      return { success: false, locked: true, remainingMs: lockout.lockedUntil - now };
-    }
-    if (lockout.lockedUntil && now >= lockout.lockedUntil) saveLockout({ attempts: 0, lockedUntil: 0 });
-
-    const hash = await hashPassword(password);
-    if (hash === ADMIN_HASH) {
-      saveLockout({ attempts: 0, lockedUntil: 0 });
-      setIsAdmin(true);
-      sessionStorage.setItem('sd_admin', 'true');
-      return { success: true };
-    } else {
-      const attempts = (lockout.attempts || 0) + 1;
-      if (attempts >= MAX_ATTEMPTS) {
-        const lockedUntil = now + LOCKOUT_MINUTES * 60 * 1000;
-        saveLockout({ attempts, lockedUntil });
-        return { success: false, locked: true, remainingMs: lockedUntil - now, attempts };
-      }
-      saveLockout({ attempts, lockedUntil: 0 });
-      return { success: false, locked: false, remaining: MAX_ATTEMPTS - attempts, attempts };
-    }
-  };
-
-  const logout = () => {
-    setIsAdmin(false);
-    sessionStorage.removeItem('sd_admin');
-  };
-
   return (
     <ProductContext.Provider value={{
       products, addProduct, updateProduct, deleteProduct,
       carousel, addCarouselItem, updateCarouselItem, deleteCarouselItem,
-      isAdmin, login, logout, getLoginStatus, loading,
+      loading,
     }}>
       {children}
     </ProductContext.Provider>

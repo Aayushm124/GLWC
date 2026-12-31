@@ -1,16 +1,18 @@
-import React, { useRef } from "react";
+import React, { lazy, Suspense } from "react";
 import { Analytics } from "@vercel/analytics/react";
 import { HelmetProvider } from "react-helmet-async";
 import Header from "./Header";
 import ProductGrid from "./ProductGrid";
 import CarouselSection from "./Carousel";
 import Footer from "./Footer";
-import AdminPanel from "./AdminPanel";
-import ProductDetail from "./ProductDetail";
-import ContactPage from "./ContactPage";
 import TopBar from "./TopBar";
 import SEO from "./SEO";
 import { ProductProvider, ADMIN_SECRET_PATH } from "./ProductContext";
+
+// Each of these downloads only when its own page is opened.
+const AdminPanel = lazy(() => import("./AdminPanel"));
+const ProductDetail = lazy(() => import("./ProductDetail"));
+const ContactPage = lazy(() => import("./ContactPage"));
 
 function AmbientOrbs() {
   return (
@@ -191,9 +193,11 @@ export default function App() {
     <HelmetProvider>
       <ProductProvider>
         {isHome && <StoreFront />}
-        {isAdmin && <AdminPanel />}
-        {isProduct && <ProductDetail />}
-        {isContact && <ContactPage />}
+        <Suspense fallback={null}>
+          {isAdmin && <AdminPanel />}
+          {isProduct && <ProductDetail />}
+          {isContact && <ContactPage />}
+        </Suspense>
         {!isHome && !isAdmin && !isProduct && !isContact && <NotFound />}
       </ProductProvider>
       <Analytics />

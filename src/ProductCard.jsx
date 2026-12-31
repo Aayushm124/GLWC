@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from "react";
 import { Icons, ProductImagePlaceholder } from "./Icons";
 import useWishlist from "./useWishlist";
+import imageUrl from "./imageUrl";
 
 const BADGE_COLORS = {
   NEW: { bg: "#e10000", color: "#fff" },
@@ -12,6 +13,8 @@ export default function ProductCard({ product, index, isMobile = false }) {
   const [hovered, setHovered] = useState(false);
   const [wished, toggleWish] = useWishlist(product.id);
   const [activeImg, setActiveImg] = useState(0);
+  // The 2nd and 3rd photos load only once the shopper hovers over or touches the card.
+  const [showAll, setShowAll] = useState(false);
   const cardRef = useRef();
   const touchStartX = useRef(null);
 
@@ -37,7 +40,10 @@ export default function ProductCard({ product, index, isMobile = false }) {
   return (
     <div
       ref={cardRef}
-      onMouseEnter={() => setHovered(true)}
+      onMouseEnter={() => {
+        setHovered(true);
+        setShowAll(true);
+      }}
       onMouseLeave={() => setHovered(false)}
       onClick={() => (window.location.href = `/product/${product.id}`)}
       className="fade-in-card"
@@ -88,6 +94,7 @@ export default function ProductCard({ product, index, isMobile = false }) {
           onMouseLeave={() => setActiveImg(0)}
           onTouchStart={(e) => {
             touchStartX.current = e.touches[0].clientX;
+            setShowAll(true);
           }}
           onTouchEnd={(e) => {
             if (touchStartX.current === null) return;
@@ -114,10 +121,12 @@ export default function ProductCard({ product, index, isMobile = false }) {
             ].filter(Boolean);
             return images.length > 0 ? (
               <>
-                {images.map((img, i) => (
+                {(showAll ? images : images.slice(0, 1)).map((img, i) => (
                   <img
                     key={i}
-                    src={img}
+                    src={imageUrl(img, 480)}
+                    loading={index < 4 ? "eager" : "lazy"}
+                    decoding="async"
                     alt={product.name}
                     style={{
                       width: "100%",
