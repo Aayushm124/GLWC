@@ -6,7 +6,7 @@ service cloud.firestore {
     // The owner's "User UID" from Firebase > Authentication > Users.
     // A UID is not a password, so it is safe to keep here.
     function isOwner() {
-      return request.auth != null && request.auth.uid == 'ZYd3hIRToWb9fhFWHdaGd9HNDF02';
+      return request.auth != null && request.auth.uid == 'waMp1tmovgbHkvyUlQQ8r1f6EIi1';
     }
 
     match /products/{productId} {
