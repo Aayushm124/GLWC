@@ -5,14 +5,14 @@ import Header from "./Header";
 import ProductGrid from "./ProductGrid";
 import CarouselSection from "./Carousel";
 import Footer from "./Footer";
-import ProductDetail from "./ProductDetail";
-import ContactPage from "./ContactPage";
 import TopBar from "./TopBar";
 import SEO from "./SEO";
 import { ProductProvider, ADMIN_SECRET_PATH } from "./ProductContext";
 
-// Loaded only on the admin address, so shoppers do not download the login code.
+// Each of these downloads only when its own page is opened.
 const AdminPanel = lazy(() => import("./AdminPanel"));
+const ProductDetail = lazy(() => import("./ProductDetail"));
+const ContactPage = lazy(() => import("./ContactPage"));
 
 function AmbientOrbs() {
   return (
@@ -193,13 +193,11 @@ export default function App() {
     <HelmetProvider>
       <ProductProvider>
         {isHome && <StoreFront />}
-        {isAdmin && (
-          <Suspense fallback={null}>
-            <AdminPanel />
-          </Suspense>
-        )}
-        {isProduct && <ProductDetail />}
-        {isContact && <ContactPage />}
+        <Suspense fallback={null}>
+          {isAdmin && <AdminPanel />}
+          {isProduct && <ProductDetail />}
+          {isContact && <ContactPage />}
+        </Suspense>
         {!isHome && !isAdmin && !isProduct && !isContact && <NotFound />}
       </ProductProvider>
       <Analytics />

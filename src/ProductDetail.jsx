@@ -3,6 +3,7 @@ import { useProducts } from "./ProductContext";
 import { Icons } from "./Icons";
 import SEO from "./SEO";
 import useWishlist from "./useWishlist";
+import imageUrl from "./imageUrl";
 
 const injectStyles = () => {
   if (document.getElementById("shimmer-styles")) return;
@@ -245,7 +246,9 @@ function RelatedCarousel({ products, currentId, category }) {
               >
                 <div style={{ width: "100%", aspectRatio: "1/1" }}>
                   <img
-                    src={p.image}
+                    src={imageUrl(p.image, 480)}
+                    loading="lazy"
+                    decoding="async"
                     alt={p.name}
                     style={{
                       width: "100%",
@@ -301,7 +304,7 @@ function RelatedCarousel({ products, currentId, category }) {
 }
 
 export default function ProductDetail() {
-  const { products } = useProducts();
+  const { products, loading } = useProducts();
   const productId = useMemo(() => {
     const path = window.location.pathname;
     return path.substring(path.lastIndexOf("/") + 1);
@@ -352,7 +355,7 @@ export default function ProductDetail() {
           justifyContent: "center",
         }}
       >
-        Product not found
+        {loading ? "Loading product…" : "Product not found"}
       </div>
     );
 
@@ -510,7 +513,7 @@ export default function ProductDetail() {
                 }}
               >
                 <img
-                  src={img}
+                  src={imageUrl(img, 160)}
                   alt={`${product.name} view ${i + 1}`}
                   style={{
                     width: "100%",
@@ -539,7 +542,7 @@ export default function ProductDetail() {
               }}
             >
               <img
-                src={images[activeImg]}
+                src={imageUrl(images[activeImg], 1000)}
                 alt={product.name}
                 style={{ width: "100%", height: "100%", objectFit: "contain" }}
               />
@@ -573,7 +576,7 @@ export default function ProductDetail() {
                   boxShadow: "0 16px 48px rgba(180,150,80,0.2)",
                   background: "#fff",
                   zIndex: 50,
-                  backgroundImage: `url(${images[activeImg]})`,
+                  backgroundImage: `url(${imageUrl(images[activeImg], 2000)})`,
                   backgroundSize: "300%",
                   backgroundPosition: `${zoom.x}% ${zoom.y}%`,
                   backgroundRepeat: "no-repeat",
@@ -903,7 +906,7 @@ export default function ProductDetail() {
 
           {/* Image */}
           <img
-            src={images[activeImg]}
+            src={imageUrl(images[activeImg], 2000)}
             alt={product.name}
             onClick={(e) => e.stopPropagation()}
             style={{

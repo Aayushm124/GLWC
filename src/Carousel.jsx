@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect, useCallback } from "react";
 import { useProducts } from "./ProductContext";
 import { Icons } from "./Icons";
 import useIsMobile from "./useIsMobile";
+import imageUrl from "./imageUrl";
 
 const CARD_WIDTH = 185;
 const CARD_WIDTH_MOBILE = 145;
@@ -65,7 +66,9 @@ function CarouselCard({ item, isMobile, products }) {
       >
         {item.image ? (
           <img
-            src={item.image}
+            src={imageUrl(item.image, 480)}
+            loading="lazy"
+            decoding="async"
             alt={item.name}
             style={{
               width: "100%",
