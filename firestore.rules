@@ -3,10 +3,10 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Replace PASTE_OWNER_UID_HERE with the owner's "User UID" from
-    // Firebase > Authentication > Users. A UID is not a password.
+    // The owner's "User UID" from Firebase > Authentication > Users.
+    // A UID is not a password, so it is safe to keep here.
     function isOwner() {
-      return request.auth != null && request.auth.uid == 'PASTE_OWNER_UID_HERE';
+      return request.auth != null && request.auth.uid == 'ZYd3hIRToWb9fhFWHdaGd9HNDF02';
     }
 
     match /products/{productId} {
