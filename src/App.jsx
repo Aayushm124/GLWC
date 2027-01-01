@@ -7,6 +7,7 @@ import CarouselSection from "./Carousel";
 import Footer from "./Footer";
 import TopBar from "./TopBar";
 import SEO from "./SEO";
+import ChatWidget from "./ChatWidget";
 import { ProductProvider, ADMIN_SECRET_PATH } from "./ProductContext";
 
 // Each of these downloads only when its own page is opened.
@@ -199,6 +200,7 @@ export default function App() {
           {isContact && <ContactPage />}
         </Suspense>
         {!isHome && !isAdmin && !isProduct && !isContact && <NotFound />}
+        {(isHome || isProduct || isContact) && <ChatWidget />}
       </ProductProvider>
       <Analytics />
     </HelmetProvider>
